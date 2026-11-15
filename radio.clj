@@ -4,9 +4,8 @@
 ;; Ported to Clojure / Babashka
 
 (ns radio
-  (:require [babashka.fs :as fs]
-            [babashka.process :as p]
-            [clojure.java.io :as io]
+  (:require [clojure.java.io :as io]
+            [clojure.java.shell :as sh]
             [clojure.string :as str])
   (:import [java.io File]
            [java.lang ProcessBuilder ProcessBuilder$Redirect]
@@ -94,8 +93,13 @@
 (declare run-volume-increment-loop)
 (declare pick-random-station)
 
+(defn delete-file-if-exists! [path-or-file]
+  (let [f (io/file path-or-file)]
+    (when (.exists f)
+      (.delete f))))
+
 (defn has-cmd? [cmd]
-  (zero? (:exit (p/sh "command" "-v" cmd))))
+  (zero? (:exit (sh/sh "command" "-v" cmd))))
 
 (defn require-cmd! [cmd]
   (when-not (has-cmd? cmd)
@@ -106,10 +110,10 @@
   (let [raw (or (System/getProperty "babashka.file")
                 *file*
                 "radio.clj")]
-    (str (fs/canonicalize raw))))
+    (.. (io/file raw) getCanonicalFile getAbsolutePath)))
 
 (defn get-self-name []
-  (str (fs/file-name (get-self-path))))
+  (.getName (io/file (get-self-path))))
 
 (defn print-help-msg []
   (let [self (get-self-name)]
@@ -160,7 +164,7 @@ OPTIONS
       (System/exit 1))))
 
 (defn init-state-dir! []
-  (fs/create-dirs state-dir))
+  (.mkdirs (io/file state-dir)))
 
 (defn check-system! []
   (init-state-dir!)
@@ -175,7 +179,7 @@ OPTIONS
         (let [pid-long (Long/parseLong pid-str)]
           (if-let [opt (try (java.lang.ProcessHandle/of pid-long) (catch Throwable _ nil))]
             (and (.isPresent opt) (.isAlive (.get opt)))
-            (zero? (:exit (p/sh "kill" "-0" pid-str)))))))
+            (zero? (:exit (sh/sh "kill" "-0" pid-str)))))))
     (catch Throwable _
       false)))
 
@@ -257,7 +261,7 @@ OPTIONS
     (contains? station-whitelist url) true
     :else
     (try
-      (let [res (p/sh "timeout" "3s" "curl" "-sI" "-f" "-o" "/dev/null" "-w" "%{content_type}\n" url)
+      (let [res (sh/sh "timeout" "3s" "curl" "-sI" "-f" "-o" "/dev/null" "-w" "%{content_type}\n" url)
             ct (str/trim (:out res))]
         (boolean (re-find #"^audio/" ct)))
       (catch Exception _ false))))
@@ -282,14 +286,19 @@ OPTIONS
 
 (defn pick-station-interactively [query]
   (require-cmd! "fzf")
-  (let [proc (p/process ["fzf" "-q" (or query "")]
-                        {:in (str/join "\n" radio-station-order)
-                         :out :string
-                         :err :inherit})
-        res @proc]
-    (if (zero? (:exit res))
-      (str/trim (:out res))
-      "")))
+  (let [pb (doto (ProcessBuilder. ["fzf" "-q" (or query "")])
+             (.redirectInput ProcessBuilder$Redirect/PIPE)
+             (.redirectOutput ProcessBuilder$Redirect/PIPE)
+             (.redirectError ProcessBuilder$Redirect/INHERIT))
+        proc (.start pb)]
+    (with-open [w (io/writer (.getOutputStream proc))]
+      (doseq [station radio-station-order]
+        (.write w (str station "\n"))))
+    (let [out (slurp (.getInputStream proc))
+          exit (.waitFor proc)]
+      (if (zero? exit)
+        (str/trim out)
+        ""))))
 
 (defn find-station [query-or-url]
   (when (and query-or-url (not (str/blank? query-or-url)))
@@ -315,7 +324,7 @@ OPTIONS
             :url v}))))))
 
 (defn cleanup-after-playback! []
-  (fs/delete-if-exists (io/file statusfile)))
+  (delete-file-if-exists! statusfile))
 
 (defn stop-volume-increment! []
   (let [f (io/file pidfile-inc)]
@@ -323,12 +332,12 @@ OPTIONS
       (let [pid-str (str/trim (slurp f))]
         (if (and (not (str/blank? pid-str)) (pid-running? pid-str))
           (do
-            (p/sh "kill" pid-str)
-            (fs/delete-if-exists f)
+            (sh/sh "kill" pid-str)
+            (delete-file-if-exists! f)
             (println "Volume increment aborted."))
           (do
             (println (str "WARNING: No process found with PID " pid-str " to stop volume increment"))
-            (fs/delete-if-exists f))))
+            (delete-file-if-exists! f))))
       (println "Apparently, volume increment is not running, so no need to abort it."))))
 
 (defn stop-playback! []
@@ -340,11 +349,11 @@ OPTIONS
           (if (and (not (str/blank? pid-str)) (pid-running? pid-str))
             (do
               (println (str "Killing process with PID " pid-str))
-              (p/sh "kill" pid-str)
-              (fs/delete-if-exists f))
+              (sh/sh "kill" pid-str)
+              (delete-file-if-exists! f))
             (do
               (println (str "WARNING: No process found with PID " pid-str))
-              (fs/delete-if-exists f)))))))
+              (delete-file-if-exists! f)))))))
   (cleanup-after-playback!))
 
 (defn run-volume-increment-loop [count freq amount]
@@ -353,7 +362,7 @@ OPTIONS
       (Thread/sleep (* freq 1000))
       (set-vlc-volume! (str "+" amount)))
     (finally
-      (fs/delete-if-exists (io/file pidfile-inc)))))
+      (delete-file-if-exists! pidfile-inc))))
 
 (defn start-volume-increment-process []
   (let [self-path (get-self-path)
@@ -399,7 +408,7 @@ OPTIONS
                       (do
                         (println (str "WARNING: aplay command not found. Using default ALSA device, ignoring $ALSA_DEVICE (" alsa-device "). You may want to install the alsa-utils package."))
                         [])
-                      (let [res (p/sh "aplay" "-L")]
+                      (let [res (sh/sh "aplay" "-L")]
                         (if (and (zero? (:exit res))
                                  (str/includes? (:out res) alsa-device))
                           ["--aout=alsa" (str "--alsa-audio-device=" alsa-device)]
@@ -420,7 +429,7 @@ OPTIONS
     (let [cmd (into ["vlc"] vlc-args)
           pb (ProcessBuilder. ^"[Ljava.lang.String;" (into-array String cmd))
           env (.environment pb)
-          uid (try (str/trim (:out (p/sh "id" "-u"))) (catch Exception _ "1000"))
+          uid (try (str/trim (:out (sh/sh "id" "-u"))) (catch Exception _ "1000"))
           display (or (System/getenv "DISPLAY") ":0")
           dbus (or (System/getenv "DBUS_SESSION_BUS_ADDRESS") (str "unix:path=/run/user/" uid "/bus"))]
       (.put env "DISPLAY" display)
@@ -485,18 +494,18 @@ OPTIONS
             (start-playback! station url opts)))))))
 
 (defn cron-running? []
-  (or (zero? (:exit (p/sh "pgrep" "crond")))
-      (zero? (:exit (p/sh "pgrep" "cron")))))
+  (or (zero? (:exit (sh/sh "pgrep" "crond")))
+      (zero? (:exit (sh/sh "pgrep" "cron")))))
 
 (defn get-crontab-safe []
   (when (has-cmd? "crontab")
-    (let [res (p/sh "crontab" "-l")]
+    (let [res (sh/sh "crontab" "-l")]
       (when (zero? (:exit res))
         (:out res)))))
 
 (defn get-crontab-or-fail []
   (require-cmd! "crontab")
-  (let [res (p/sh "crontab" "-l")]
+  (let [res (sh/sh "crontab" "-l")]
     (if (zero? (:exit res))
       (:out res)
       (do
@@ -505,7 +514,7 @@ OPTIONS
 
 (defn write-crontab! [content]
   (spit tmp-crontab-file content)
-  (let [res (p/sh "crontab" tmp-crontab-file)]
+  (let [res (sh/sh "crontab" tmp-crontab-file)]
     (when-not (zero? (:exit res))
       (println (str "ERROR updating crontab: " (:err res)))
       (System/exit 1))))
@@ -753,7 +762,11 @@ OPTIONS
   (check-system!)
   (parse-and-run (vec args)))
 
-;; If executed directly (not required as a library)
-(when (or (System/getProperty "babashka.file")
-          (not (System/getProperty "radio.no-main")))
+;; Only execute -main when run directly as a script from CLI (not when loaded in a REPL)
+(when (or (and *file* (= *file* (System/getProperty "babashka.file")))
+          (and (not (System/getProperty "babashka.file"))
+               (not (find-ns 'nrepl.core))
+               (not (find-ns 'cider.nrepl))
+               (not (find-ns 'conjure.main))
+               (seq *command-line-args*)))
   (apply -main *command-line-args*))
