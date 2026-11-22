@@ -4,8 +4,17 @@ radiopi
 radiopi is a small utility to conveniently play some web radio, e.g. on a Raspberry Pi.
 
 Really, it consists of two parts:
-* the backend, which is just a glorified bash script for command line usage, as well as
-* the frontend, a [Progressive Web App][progressive-web-app] written in good old PHP.
+
+### The backend
+
+Originally is just a glorified bash script for command line usage.
+
+This also has been ported to [Babashka](https://babashka.org/), a Fast native Clojure scripting runtime, which can be used alternatively.
+
+### The frontend
+
+A web frontend, a [Progressive Web App][progressive-web-app] written in good old PHP.
+
 
 
 ## Get Started / Installation
@@ -44,7 +53,7 @@ TODO: Adjust the Dockerfile for production (copy files instead of mounting volum
 
 ## Usage
 
-For `radio.sh` command line usage, refer to the `--help`.
+For `radio.sh` or `radio.bb` respectively command line usage, refer to the `--help`.
 
 Progressive web app usage should be self-explanatory once you opened the URL with a browser.
 
