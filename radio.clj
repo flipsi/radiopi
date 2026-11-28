@@ -95,7 +95,7 @@
 (declare pick-random-station)
 
 (defn has-cmd? [cmd]
-  (zero? (:exit (p/sh "command" "-v" cmd))))
+  (boolean (fs/which cmd)))
 
 (defn require-cmd! [cmd]
   (when-not (has-cmd? cmd)
