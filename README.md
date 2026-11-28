@@ -31,18 +31,20 @@ TODO: Adjust the Dockerfile for production (copy files instead of mounting volum
 ### Alternative B: Direct installation on host system
 
 * Make sure to install dependencies:
+    * babashka (optionally if you want to use that backend over bash)
     * ALSA sound system (probably already installed)
     * pulseaudio
     * vlc
     * fzf (optionally)
     * Webserver with PHP (for the frontend)
 * Clone this repository
-* Configure [radio.sh](./radio.sh) to your needs:
+* Configure backend to your needs (I intentionally don't want want to support config files):
     * Extend $RADIO_STATION_LIST
     * Adjust $VLC_GAIN
     * Set (fallback) $ALSA_DEVICE
+* Symlink backend to something nice like `/opt` and/or `~/bin`.
 * Configure [frontend](./fontend/index.php):
-    * Set PATH_TO_RADIO_SCRIPT to correct script path of `radio.sh`
+    * Set `PATH_TO_RADIO_SCRIPT_BASH` and `PATH_TO_RADIO_SCRIPT_BABASHKA` to the correct script paths of the backend `radio.sh` and `radio.bb`
     * Set NO_VOLUME_HOSTS if you want to disable volume controls
 * Configure webserver to be able to access system audio (i.e. add webserver user to `audio` group via `sudo usermod -aG audio www-data`)
 * If you want to use the scheduled alarm feature:

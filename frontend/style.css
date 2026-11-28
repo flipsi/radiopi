@@ -339,4 +339,12 @@ footer span:last-child {
 .info-module a {
   text-decoration: none;
 }
+.backend-toggle-form {
+  display: flex;
+  justify-content: center;
+  margin-top: 15px;
+}
+.backend-toggle-form .submit {
+  margin: 0;
+}
 

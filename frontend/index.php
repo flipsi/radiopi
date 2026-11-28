@@ -4,8 +4,9 @@
 // CONFIGURATION BLOCK STARTS HERE //
 /////////////////////////////////////
 
-// Path to backend (radio.sh script)
-define("PATH_TO_RADIO_SCRIPT", "/opt/radio");
+// Paths to backend scripts (radio.sh and radio.bb)
+define("PATH_TO_RADIO_SCRIPT_BASH", "/opt/radio.sh");
+define("PATH_TO_RADIO_SCRIPT_BABASHKA", "/opt/radio.bb");
 
 // On some hosts, volume should be managed separately from this application.
 // This is especially relevant until https://github.com/sflip/radiopi/issues/2 is fixed.
@@ -39,9 +40,21 @@ function write_log($log_msg) {
 
 $errors = array();
 
+define("BACKEND_COOKIE_NAME", "radio_backend");
+define("DEFAULT_BACKEND", "bash");
+
+function get_selected_backend() {
+    $backend = isset($_COOKIE[BACKEND_COOKIE_NAME]) ? $_COOKIE[BACKEND_COOKIE_NAME] : DEFAULT_BACKEND;
+    return in_array($backend, array('bash', 'babashka'), true) ? $backend : DEFAULT_BACKEND;
+}
+
+function get_radio_script_path($backend) {
+    return $backend === 'babashka' ? PATH_TO_RADIO_SCRIPT_BABASHKA : PATH_TO_RADIO_SCRIPT_BASH;
+}
+
 function exec_radio_script($arguments, &$output, &$exit_code) {
     global $errors;
-    $cmd = PATH_TO_RADIO_SCRIPT . ' ' . $arguments . ' 2>&1';
+    $cmd = get_radio_script_path(get_selected_backend()) . ' ' . $arguments . ' 2>&1';
     write_log("Executing command: $cmd");
     exec($cmd, $output, $exit_code);
     write_log("... exit code was: " . $exit_code);
@@ -133,6 +146,18 @@ if (!empty($_POST['action'])) {
             $id = isset($_POST['id']) ? $_POST['id'] : '';
             exec_radio_script("disable $id", $action_output, $action_exit_code);
             break;
+        case 'toggle_backend':
+            $current_backend = get_selected_backend();
+            $target_backend = isset($_POST['backend']) ? $_POST['backend'] : ($current_backend === 'bash' ? 'babashka' : 'bash');
+            if (in_array($target_backend, array('bash', 'babashka'), true)) {
+                setcookie(BACKEND_COOKIE_NAME, $target_backend, array(
+                    'expires' => time() + 60 * 60 * 24 * 365,
+                    'path' => '/',
+                    'samesite' => 'Lax',
+                ));
+                $_COOKIE[BACKEND_COOKIE_NAME] = $target_backend;
+            }
+            break;
         default:
     }
     // prevent form resubmission with PRG pattern
@@ -141,11 +166,16 @@ if (!empty($_POST['action'])) {
         $fragment = '';
         if ($action === 'enable_alarm' || $action === 'disable_alarm') {
             $fragment = '#alarm_list';
+        } elseif ($action === 'toggle_backend') {
+            $fragment = '#info';
         }
         header('Location: ' . $_SERVER['PHP_SELF'] . $fragment);
         exit;
     }
 }
+
+$selected_backend = get_selected_backend();
+$other_backend = $selected_backend === 'bash' ? 'babashka' : 'bash';
 
 
 exec_radio_script('status', $radio_status_output, $radio_status_exit_code);
@@ -480,6 +510,17 @@ $default_module = $radio_status['Status'] == 'off' && $radio_status['Alarm'] == 
                 <p>
                     Hosted on <em><?php echo $hostname; ?></em>.
                 </p>
+                <p>
+                    Backend: <em><?php echo $selected_backend; ?></em>.
+                </p>
+                <form name="toggle_backend_form" action="" method="post" class="backend-toggle-form">
+                    <input type="hidden" name="action" value="toggle_backend" />
+                    <input type="hidden" name="backend" value="<?php echo $other_backend; ?>" />
+                    <div class="submit">
+                        <span class="material-icons playbackbutton">swap_horiz</span>
+                        Switch to <?php echo $other_backend; ?>
+                    </div>
+                </form>
             </div>
         </div>
 

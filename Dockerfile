@@ -2,6 +2,7 @@ FROM php:8.4-fpm
 
 ## Install system dependencies and nginx
 RUN apt-get update && apt-get install -y \
+        curl \
         lsof \
         gawk \
         pulseaudio \
@@ -11,6 +12,12 @@ RUN apt-get update && apt-get install -y \
         nginx \
         supervisor \
         && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+## Install Babashka
+RUN curl -sLO https://raw.githubusercontent.com/babashka/babashka/master/install \
+        && chmod +x install \
+        && ./install \
+        && rm install
 
 ## Install PHP extensions
 RUN docker-php-ext-install gettext
@@ -50,7 +57,10 @@ RUN touch /etc/crontab.empty && su -l $WWW_DATA_NAME -s /bin/bash -c 'crontab /e
 RUN usermod -aG audio $WWW_DATA_NAME
 
 ## Copy backend code to document root
-COPY ./radio.sh /opt/radio
+COPY ./radio.sh /opt/radio.sh
+COPY ./radio.bb /opt/radio.bb
+RUN ln -s /opt/radio.bb /opt/radio
+
 ## Copy frontend code to document root
 # COPY ./frontend /var/www/html
 ## Mount host folder at runtime instead
