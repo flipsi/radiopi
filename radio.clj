@@ -70,7 +70,9 @@
 (def alarm-cron-line "MANAGED RADIO ALARM CRON")
 (def timer-cron-line "MANAGED RADIO TIMER CRON")
 
-(def state-dir "/tmp/radiopi")
+(def user-group "radiopi")
+
+(def state-dir (if (fs/exists? "/var/lib/radiopi") "/var/lib/radiopi" "/tmp/radiopi"))
 (def pidfile-vlc (str state-dir "/vlc.pid"))
 (def pidfile-inc (str state-dir "/volume_increment.pid"))
 (def portfile (str state-dir "/vlc.port"))
@@ -160,7 +162,7 @@ OPTIONS
       (System/exit 1))))
 
 (defn init-state-dir! []
-  (fs/create-dirs state-dir))
+  (p/shell "install" "-d" "-g" user-group "-m" "2770" (str state-dir)))
 
 (defn check-system! []
   (init-state-dir!)

@@ -113,11 +113,18 @@ VLC_GAIN=${VLC_GAIN:-0.9}
 VLC_RC_HOST=localhost
 VLC_RC_PORT=9592 # hardcoded because using lsof (_find_unused_port) may be problematic
 
+USER_GROUP="radiopi"
+
 # suffixes appended to crontab line, will be grepped for and matched lines will be deleted!
 ALARM_CRON_LINE="MANAGED RADIO ALARM CRON"
 TIMER_CRON_LINE="MANAGED RADIO TIMER CRON"
 
-STATEDIR=/tmp/radiopi
+if [[ -d "/var/lib/radiopi" ]]; then
+    STATEDIR="/var/lib/radiopi"
+else
+    STATEDIR="/tmp/radiopi"
+fi
+
 PIDFILE_VLC="$STATEDIR/vlc.pid"
 PIDFILE_INC="$STATEDIR/volume_increment.pid"
 PORTFILE="$STATEDIR/vlc.port"
@@ -606,7 +613,9 @@ function _disable_timer_inner() {
 
 function _main() {
 
-    mkdir -p "$STATEDIR"
+    if [[ ! -d "$STATEDIR" ]]; then
+        install -d -o "$USER" -g "$USER_GROUP" -m 2770 "$STATEDIR"
+    fi
 
     if _is_raspberry_pi; then
         _verify_vlc_volume_is_decoupled_from_system_volume

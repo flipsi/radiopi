@@ -47,6 +47,8 @@ TODO: Adjust the Dockerfile for production (copy files instead of mounting volum
     * Set `PATH_TO_RADIO_SCRIPT_BASH` and `PATH_TO_RADIO_SCRIPT_BABASHKA` to the correct script paths of the backend `radio.sh` and `radio.bb`
     * Set NO_VOLUME_HOSTS if you want to disable volume controls
 * Configure webserver to be able to access system audio (i.e. add webserver user to `audio` group via `sudo usermod -aG audio www-data`)
+* Create and join a common group to share state dir: `sudo groupadd radiopi && sudo usermod -aG radiopi $USER && sudo usermod -aG radiopi www-data`
+* Create a state dir (if you don't it to be created in /tmp): `install -d -o "$USER" -g radiopi -m 2770 /var/lib/radiopi`
 * If you want to use the scheduled alarm feature:
     * Install a cron service and create a crontab for the webserver user (e.g. `sudo -u www-data crontab -e`)
     * In systemd, disable the [private tmp directory][systemd-private-tmp] of the webserver (`PrivateTmp=false` in `sudo systemctl edit apache2`).
